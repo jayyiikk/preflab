@@ -16,7 +16,7 @@ def split_and_export(
     test_size: float = 0.15,
     seed: int = 42,
 ) -> tuple[dict[str, int], int, list[str]]:
-    """Leakage-free cluster-grouped train/val/test split exported to Parquet + DPO-ready JSONL."""
+    """Leakage-free cluster-grouped train/val/test split exported to Hive-partitioned Parquet + DPO JSONL."""
     out_dir.mkdir(parents=True, exist_ok=True)
     groups = df["prompt_cluster"] if "prompt_cluster" in df.columns else df["prompt"].map(stable_prompt_hash)
 
@@ -32,7 +32,6 @@ def split_and_export(
     val_df = temp_df.iloc[val_idx].reset_index(drop=True)
     test_df = temp_df.iloc[test_idx].reset_index(drop=True)
 
-    # Explicit cross-split prompt-hash leakage check
     tr_h = set(train_df["prompt"].map(stable_prompt_hash))
     va_h = set(val_df["prompt"].map(stable_prompt_hash))
     te_h = set(test_df["prompt"].map(stable_prompt_hash))
@@ -40,11 +39,13 @@ def split_and_export(
 
     files: list[str] = []
     for name, part in (("train", train_df), ("val", val_df), ("test", test_df)):
-        pq = out_dir / f"{name}.parquet"
+        # Hive-partitioned Parquet directory layout for DuckDB / Spark / PyArrow Dataset scans
+        part_dir = out_dir / "parquet" / f"split={name}"
+        part_dir.mkdir(parents=True, exist_ok=True)
+        pq = part_dir / "part-000.parquet"
         part.to_parquet(pq, index=False)
         files.append(str(pq))
 
-        # Standard TRL / Axolotl / OpenRLHF DPO JSONL format
         jl = out_dir / f"dpo_{name}.jsonl"
         with jl.open("w", encoding="utf-8") as fh:
             for row in part.itertuples(index=False):

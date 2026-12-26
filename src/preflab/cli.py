@@ -4,40 +4,64 @@ import argparse
 import sys
 from pathlib import Path
 
-import pandas as pd
-
 from preflab.etl.generator import generate_synthetic_dataset
+from preflab.etl.loader import HF_ORCA_DPO_URL, download_hf_parquet, load_preference_dataset
 from preflab.pipeline import render_markdown_audit, run_curation_pipeline
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="preflab",
-        description="Enterprise DPO/RLHF preference dataset engineering & statistical judge-bias auditing CLI.",
+        description="Enterprise DPO/RLHF preference data engineering, O(N) MinHash LSH deduplication, and statistical auditing CLI.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    bench = sub.add_parser("benchmark", help="Generate 500-pair noisy preference dataset and run full curation pipeline")
+    orca = sub.add_parser("run-orca", help="Run full enterprise pipeline on real HuggingFace Intel/orca_dpo_pairs (12,859 rows)")
+    orca.add_argument("--raw", type=Path, default=Path("data/raw/orca_dpo_pairs.parquet"))
+    orca.add_argument("--out", type=Path, default=Path("artifacts/orca_dpo"))
+    orca.add_argument("--figures", type=Path, default=Path("docs/figures"))
+    orca.add_argument("--max-rows", type=int, default=None)
+
+    curate = sub.add_parser("curate", help="Run full audit & curation pipeline on any local Parquet or JSONL dataset")
+    curate.add_argument("--input", type=Path, required=True)
+    curate.add_argument("--out", type=Path, required=True)
+    curate.add_argument("--figures", type=Path, default=None)
+    curate.add_argument("--name", type=str, default="custom-dpo")
+
+    bench = sub.add_parser("benchmark", help="Run fast synthetic smoke benchmark")
     bench.add_argument("--out", type=Path, default=Path("artifacts/benchmark"))
     bench.add_argument("--seed", type=int, default=42)
 
-    curate = sub.add_parser("curate", help="Run full audit & curation pipeline on an existing JSONL or Parquet file")
-    curate.add_argument("--input", type=Path, required=True)
-    curate.add_argument("--out", type=Path, required=True)
-    curate.add_argument("--name", type=str, default="custom-dpo")
-
     args = parser.parse_args(argv)
 
-    if args.command == "benchmark":
-        raw_path = args.out / "raw_noisy.jsonl"
-        raw_df = generate_synthetic_dataset(n_base=420, seed=args.seed, out_jsonl=raw_path)
-        manifest = run_curation_pipeline(raw_df, out_dir=args.out, dataset_name="synthetic-500-dpo")
+    if args.command == "run-orca":
+        raw_path = download_hf_parquet(HF_ORCA_DPO_URL, args.raw)
+        df = load_preference_dataset(raw_path, max_rows=args.max_rows)
+        manifest = run_curation_pipeline(
+            df,
+            out_dir=args.out,
+            dataset_name="Intel/orca_dpo_pairs",
+            source=f"HuggingFace ({raw_path.name})",
+            fig_dir=args.figures,
+        )
         print(render_markdown_audit(manifest))
         return 0
 
     if args.command == "curate":
-        df = pd.read_parquet(args.input) if args.input.suffix == ".parquet" else pd.read_json(args.input, lines=True)
-        manifest = run_curation_pipeline(df, out_dir=args.out, dataset_name=args.name)
+        df = load_preference_dataset(args.input)
+        manifest = run_curation_pipeline(
+            df,
+            out_dir=args.out,
+            dataset_name=args.name,
+            source=str(args.input),
+            fig_dir=args.figures,
+        )
+        print(render_markdown_audit(manifest))
+        return 0
+
+    if args.command == "benchmark":
+        raw_df = generate_synthetic_dataset(n_base=420, seed=args.seed)
+        manifest = run_curation_pipeline(raw_df, out_dir=args.out, dataset_name="synthetic-smoke")
         print(render_markdown_audit(manifest))
         return 0
 

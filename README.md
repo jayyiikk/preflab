@@ -3,34 +3,51 @@
 [![PrefLab CI](https://github.com/jayyiikk/preflab/actions/workflows/ci.yml/badge.svg)](https://github.com/jayyiikk/preflab/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-A Data Science & Data Engineering pipeline for auditing, cleaning, and curating **DPO / RLHF preference datasets** `(prompt, chosen, rejected)` — with zero UI bloat.
+An enterprise Data Science & Data Engineering pipeline for auditing, deduplicating, and curating **real-world DPO / RLHF preference datasets** (`prompt`, `chosen`, `rejected`) at scale.
 
-Post-training runs fail quietly when LLM-as-a-Judge datasets contain verbosity bias, A/B position bias, semantic near-duplicates that leak across train/eval splits, or flipped preference labels. `preflab` runs a deterministic ETL, statistical bias audit, out-of-fold Bradley-Terry flip detector, and cluster-grouped Parquet/JSONL exporter.
+Built around **`O(N)` MinHash + LSH banding**, **PyArrow Hive-partitioned Parquet**, **non-parametric statistical bias auditing (`scipy.stats`)**, **5-fold CV Bradley-Terry preference modeling with 95% Bootstrap CIs & ECE calibration**, and stage-by-stage wall-clock & peak-RAM profiling.
 
-## Verified 500-Pair Curation Benchmark (`python -m preflab.cli benchmark`)
+---
 
-### 1. ETL Schema & Deduplication Funnel
-- **Raw input rows:** `500`
-- **Dropped:** `10` empty/schema violations, `10` identical pairs, `30` exact duplicates, `17` TF-IDF semantic near-duplicates
-- **Clean deduplicated rows:** `433` → **Final curated rows:** `309`
+## Real-World Audit Findings: `Intel/orca_dpo_pairs` (12,859 Real Pairs)
 
-### 2. Statistical Judge-Bias Audit (`scipy.stats`)
+Running `python -m preflab.cli run-orca` on the complete **12,859-row** HuggingFace `Intel/orca_dpo_pairs` dataset (19.1 MB Parquet) uncovers three concrete, non-obvious data quality findings:
 
-| Diagnostic | Before Curation | After Curation |
-| :--- | ---: | ---: |
-| Position-swap flip rate | 22.2% | **0.0%** |
-| Verbosity bias (Mann-Whitney U / Cohen's *d*) | *d* = 1.584 (*p* < 1e-4) | Flagged in manifest |
-| Position A bias (Exact Binomial test) | 76.2% (*p* < 1e-4) | 70.2% (*p* < 1e-4) |
+### 1. Real Near-Duplicates & Identical Pairs Found in the Wild
+- **Raw rows:** `12,859` → **Deduplicated (`O(N)` MinHash LSH, 128 perm / 16 bands):** `12,176` → **Final curated:** `12,123`
+- **Removed:** **`681`** near-duplicate prompt clusters (`5.3%` of the public dataset) + **`2`** identical `chosen == rejected` pairs.
+- **Cross-split prompt leakage:** **`0`** across `train` (`8,486`), `val` (`1,818`), and `test` (`1,819`) via cluster-grouped `GroupShuffleSplit`.
 
-### 3. Bradley-Terry Pairwise Preference Model Lift
-- **Raw 5-fold CV ROC-AUC:** `0.9156`
-- **Curated 5-fold CV ROC-AUC:** **`1.0000`** (**`+0.0844` lift** after pruning `28` out-of-fold suspected label flips)
+![ETL Curation Funnel and Stage Profiling](docs/figures/03_etl_funnel_and_profiling.png)
 
-### 4. Leakage-Free Exported Artifacts
-- `train.parquet` (`216`), `val.parquet` (`46`), `test.parquet` (`47`)
-- TRL / Axolotl / OpenRLHF-ready `dpo_train.jsonl`, `dpo_val.jsonl`, `dpo_test.jsonl`
-- `manifest.json` + `AUDIT_REPORT.md`
-- **Cross-split prompt leakage:** **`0`** (enforced via `GroupShuffleSplit` on prompt clusters)
+### 2. Significant Reverse-Verbosity Bias (*Cohen's d = -0.534, p < 1e-300*)
+Contrary to the common assumption that `chosen` completions are always longer, `Intel/orca_dpo_pairs` exhibits strong **brevity bias** (`chosen` median = **73 words** vs. `rejected` median = **151 words**; `chosen` is longer in only **18.8%** of pairs).
+
+![Response Length Distribution and Verbosity Bias](docs/figures/01_verbosity_bias.png)
+
+### 3. Bradley-Terry Preference Model, Calibration & Honest Error Analysis
+| Metric | Raw Deduplicated (12,176) | Curated (12,123) | Delta |
+| :--- | ---: | ---: | ---: |
+| **5-Fold CV ROC-AUC (95% Bootstrap CI)** | `0.9975` `[0.9969, 0.9979]` | **`0.9985`** `[0.9982, 0.9989]` | **`+0.0010`** |
+| **Brier Score** *(lower is better)* | `0.0226` | **`0.0205`** | `-0.0021` |
+| **Expected Calibration Error (ECE)** | `0.0449` | **`0.0446`** | `-0.0003` |
+| **Low-Confidence Outliers Flagged** | — | `53` | — |
+
+![ROC Curve and Reliability Calibration Diagram](docs/figures/02_roc_and_calibration.png)
+
+> **Critical Data Science Insight (Spurious Length Shortcut):**  
+> Inspecting the top flagged outliers (`row-007342`: 405 vs. 19 words; `row-011447`: 365 vs. 37 words) reveals that many low-OOF-probability pairs occur when the prompt explicitly requests *"generate a detailed and long answer"*. Because the dataset has strong brevity bias (`d = -0.534`), a naive length-aware reward model exploits brevity as a shortcut and mis-scores legitimate long answers. **Takeaway:** DPO training on `Intel/orca_dpo_pairs` requires length-controlled reward modeling or length-stratified sampling—not blind flip deletion.
+
+---
+
+## Pipeline Performance Profiling (12,859 Real Rows, Single Machine)
+
+| Stage | Wall Time | Throughput | Peak Traced RAM |
+| :--- | ---: | ---: | ---: |
+| 1. Schema + `O(N)` MinHash LSH | 26.69 s | 481.8 rows/s | 60.5 MB |
+| 2. Statistical Bias Audit | 2.28 s | 5,348.0 rows/s | 127.6 MB |
+| 3. Bradley-Terry 5-Fold CV + Bootstrap CI | 45.52 s | 267.5 rows/s | 309.9 MB |
+| 4. Hive-Partitioned Parquet + DPO JSONL | 2.63 s | 4,603.6 rows/s | 12.1 MB |
 
 ## Quick Start
 
@@ -38,12 +55,14 @@ Post-training runs fail quietly when LLM-as-a-Judge datasets contain verbosity b
 pip install -e ".[dev]"
 pytest -v
 
-# Run 500-pair synthetic curation benchmark
-python -m preflab.cli benchmark --out artifacts/benchmark
+# Download and audit the complete 12,859-row Intel/orca_dpo_pairs dataset from HuggingFace
+python -m preflab.cli run-orca --out artifacts/orca_dpo --figures docs/figures
 
-# Curate your own JSONL or Parquet preference dataset
-python -m preflab.cli curate --input my_prefs.jsonl --out artifacts/curated --name my-dpo
+# Or run on any local Parquet / JSONL preference dataset
+python -m preflab.cli curate --input my_data.parquet --out artifacts/curated --figures docs/figures
 ```
+
+Outputs Hive-partitioned Parquet (`parquet/split=train|val|test/part-000.parquet`), TRL/Axolotl-ready DPO JSONL (`dpo_train.jsonl`), `manifest.json`, `AUDIT_REPORT.md`, and 3 analytical figures.
 
 ## License
 
