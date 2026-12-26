@@ -47,7 +47,7 @@ Running `python -m preflab.cli cross-audit` streams the full **160,800-row `Anth
 | Dataset | Rows Audited | Exact Dups | Identical Pairs | Chosen vs. Rejected Median | Chosen Longer | Cohen's *d* |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **`Anthropic/hh-rlhf`** | `160,800` | `1,159` | `740` | `40w` vs. `36w` | `50.9%` | **`+0.0559`** |
-| **`Intel/orca_dpo_pairs`** | `12,859` | `307` | `0` | `74w` vs. `152w` | `19.4%` | **`-0.5230`** |
+| **`Intel/orca_dpo_pairs`** | `12,859` | `307` | `0` | `74w` vs. `152w` | `19.4%` | **`-0.5230`** *(pre-dedup; `-0.534` post-dedup)* |
 
 **Zero-Shot Bradley-Terry Transfer Matrix (ROC-AUC):**
 - `Train HH-RLHF → Test HH-RLHF`: `0.5580` (in-domain) · `Train HH-RLHF → Test Orca-DPO`: **`0.4524`** *(worse than random due to opposing length bias)*
