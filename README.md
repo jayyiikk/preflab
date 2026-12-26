@@ -40,6 +40,25 @@ Contrary to the common assumption that `chosen` completions are always longer, `
 
 ---
 
+## V3 Multi-Dataset Cross-Transfer Audit (`173,659` Real Preference Pairs)
+
+Running `python -m preflab.cli cross-audit` streams the full **160,800-row `Anthropic/hh-rlhf`** human preference corpus alongside **12,859 `Intel/orca_dpo_pairs`** rows (`173,659` pairs total in `13.1s`) and exposes a critical alignment hazard: **opposing directional length biases cause zero-shot reward model transfer collapse**.
+
+| Dataset | Rows Audited | Exact Dups | Identical Pairs | Chosen vs. Rejected Median | Chosen Longer | Cohen's *d* |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`Anthropic/hh-rlhf`** | `160,800` | `1,159` | `740` | `40w` vs. `36w` | `50.9%` | **`+0.0559`** |
+| **`Intel/orca_dpo_pairs`** | `12,859` | `307` | `0` | `74w` vs. `152w` | `19.4%` | **`-0.5230`** |
+
+**Zero-Shot Bradley-Terry Transfer Matrix (ROC-AUC):**
+- `Train HH-RLHF → Test HH-RLHF`: `0.5580` (in-domain) · `Train HH-RLHF → Test Orca-DPO`: **`0.4524`** *(worse than random due to opposing length bias)*
+- `Train Orca-DPO → Test Orca-DPO`: `0.9957` (in-domain) · `Train Orca-DPO → Test HH-RLHF`: **`0.4914`** *(complete collapse to random — proving the `0.9957` in-domain score is largely dataset-specific style/brevity shortcuts)*
+
+![Multi-Dataset Length Bias and Zero-Shot Transfer Collapse](docs/figures/04_cross_dataset_bias_and_transfer.png)
+
+Auto-generated HuggingFace-ready Dataset Card: [docs/DATASET_CARD.md](docs/DATASET_CARD.md).
+
+---
+
 ## Pipeline Performance Profiling (12,859 Real Rows, Single Machine)
 
 | Stage | Wall Time | Throughput | Peak Traced RAM |
