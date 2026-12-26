@@ -1,0 +1,58 @@
+{
+  "dataset_name": "synthetic-500-dpo",
+  "created_at": "2026-12-26T09:15:06.218854+00:00",
+  "validation": {
+    "raw_rows": 500,
+    "valid_rows": 433,
+    "dropped_schema_or_empty": 10,
+    "dropped_identical_pairs": 10,
+    "dropped_exact_dups": 30,
+    "dropped_semantic_dups": 17
+  },
+  "bias_before": {
+    "n_pairs": 433,
+    "mean_chosen_words": 39.96,
+    "mean_rejected_words": 20.75,
+    "chosen_longer_rate": 0.6905,
+    "length_cohens_d": 1.584,
+    "length_mannwhitney_p": 0.0,
+    "verbosity_bias_detected": true,
+    "position_a_win_rate": 0.7621,
+    "position_binomial_p": 0.0,
+    "position_bias_detected": true,
+    "swap_flip_rate": 0.2217
+  },
+  "bias_after": {
+    "n_pairs": 309,
+    "mean_chosen_words": 42.14,
+    "mean_rejected_words": 19.0,
+    "chosen_longer_rate": 0.7314,
+    "length_cohens_d": 2.233,
+    "length_mannwhitney_p": 0.0,
+    "verbosity_bias_detected": true,
+    "position_a_win_rate": 0.7023,
+    "position_binomial_p": 0.0,
+    "position_bias_detected": true,
+    "swap_flip_rate": 0.0
+  },
+  "model_lift": {
+    "raw_cv_auc": 0.9156,
+    "curated_cv_auc": 1.0,
+    "auc_lift": 0.0844,
+    "suspected_label_flips_removed": 28
+  },
+  "split_counts": {
+    "train": 216,
+    "val": 46,
+    "test": 47
+  },
+  "cross_split_prompt_leakage": 0,
+  "output_files": [
+    "artifacts\\benchmark\\train.parquet",
+    "artifacts\\benchmark\\dpo_train.jsonl",
+    "artifacts\\benchmark\\val.parquet",
+    "artifacts\\benchmark\\dpo_val.jsonl",
+    "artifacts\\benchmark\\test.parquet",
+    "artifacts\\benchmark\\dpo_test.jsonl"
+  ]
+}
