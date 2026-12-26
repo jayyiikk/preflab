@@ -3,7 +3,7 @@
 [![PrefLab CI](https://github.com/jayyiikk/preflab/actions/workflows/ci.yml/badge.svg)](https://github.com/jayyiikk/preflab/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-An enterprise Data Science & Data Engineering pipeline for auditing, deduplicating, and curating **real-world DPO / RLHF preference datasets** (`prompt`, `chosen`, `rejected`) at scale.
+A Data Science & Data Engineering pipeline for auditing, deduplicating, and curating **real-world DPO / RLHF preference datasets** (`prompt`, `chosen`, `rejected`) at scale.
 
 Built around **`O(N)` MinHash + LSH banding**, **PyArrow Hive-partitioned Parquet**, **non-parametric statistical bias auditing (`scipy.stats`)**, **5-fold CV Bradley-Terry preference modeling with 95% Bootstrap CIs & ECE calibration**, and stage-by-stage wall-clock & peak-RAM profiling.
 
@@ -42,7 +42,7 @@ Contrary to the common assumption that `chosen` completions are always longer, `
 
 ## V3 Multi-Dataset Cross-Transfer Audit (`173,659` Real Preference Pairs)
 
-Running `python -m preflab.cli cross-audit` streams the full **160,800-row `Anthropic/hh-rlhf`** human preference corpus alongside **12,859 `Intel/orca_dpo_pairs`** rows (`173,659` pairs total in `13.1s`) and exposes a critical alignment hazard: **opposing directional length biases cause zero-shot reward model transfer collapse**.
+Running `python -m preflab.cli cross-audit` streams the full **160,800-row `Anthropic/hh-rlhf`** human preference corpus alongside **12,859 `Intel/orca_dpo_pairs`** rows (`173,659` pairs total in `13.1s`) for full-corpus bias/duplicate auditing, then evaluates linear bag-of-words Bradley-Terry transfer (using a 20,000-row sample of HH-RLHF for fast modeling) to show how **opposing directional length biases degrade zero-shot linear transfer**.
 
 | Dataset | Rows Audited | Exact Dups | Identical Pairs | Chosen vs. Rejected Median | Chosen Longer | Cohen's *d* |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
